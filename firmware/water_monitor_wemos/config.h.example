@@ -1,0 +1,52 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+// ============================================================================
+// KONFIGURASI WI-FI & SERVER
+// Salin file ini menjadi "config.h" lalu isi sesuai kredensial Anda.
+// ============================================================================
+#define WIFI_SSID       "NAMA_WIFI_ANDA"
+#define WIFI_PASSWORD   "PASSWORD_WIFI_ANDA"
+
+// URL Endpoint API Next.js Anda (contoh setelah deploy ke Vercel)
+// Jika masih uji coba lokal, bisa pakai IP LAN laptop/PC: "http://192.168.1.10:3000/api/ingest"
+#define API_INGEST_URL  "https://proyek-anda.vercel.app/api/ingest"
+
+// Kunci rahasia device (harus sama dengan DEVICE_API_KEY di environment Vercel)
+#define DEVICE_ID       "kolam-node-01"
+#define DEVICE_API_KEY  "ganti-dengan-secret-key-panjang-anda"
+
+// ============================================================================
+// MODE OPERASI & INTERVAL SAMPLING
+// ============================================================================
+// Ubah menjadi true saat proses kalibrasi (mencetak voltase mentah tiap 3 detik
+// ke Serial Monitor tanpa mengirim data ke server).
+// Ubah kembali ke false untuk operasi normal 1 jam sekali selama 1 bulan!
+#define CALIBRATION_MODE false
+
+// Interval pengiriman data normal: 1 jam = 3600000 ms
+#define SAMPLE_INTERVAL_MS 3600000UL
+
+// ============================================================================
+// KONSTANTA KALIBRASI SENSOR
+// ============================================================================
+// 1. Pembagi tegangan (10k + 10k = rasio 2.0).
+//    Jika Anda mengukur dengan multimeter dan rasio aktual berbeda, sesuaikan.
+#define PH_DIVIDER_RATIO    2.0f
+#define TURB_DIVIDER_RATIO  2.0f
+
+// 2. Kalibrasi 2 titik pH-4502C (isi dari hasil Serial Monitor saat CALIBRATION_MODE true)
+#define PH_V_NEUTRAL   2.50f   // Tegangan Po (V) pada larutan buffer pH 6.86 / 7.00
+#define PH_V_ACID      3.03f   // Tegangan Po (V) pada larutan buffer pH 4.01
+#define PH_REF_NEUTRAL 6.86f   // Nilai pH buffer netral yang dipakai (6.86 atau 7.00)
+#define PH_REF_ACID    4.01f   // Nilai pH buffer asam yang dipakai
+
+// 3. Kalibrasi TDS SEN0244 & Suhu DS18B20
+#define FALLBACK_WATER_TEMP_C 27.0f // Dipakai hanya jika DS18B20 terlepas/error
+#define TEMP_OFFSET_C         0.0f  // Koreksi offset DS18B20 jika ada selisih (°C)
+#define TDS_K_FACTOR          1.00f // Faktor pengali hasil kalibrasi larutan standar
+
+// 4. Kalibrasi Turbidity AB147
+#define TURB_V_CLEAR   4.15f   // Tegangan AO (V) pada air jernih (0 NTU)
+
+#endif

@@ -1,0 +1,29 @@
+name: Hourly Water Quality Forecast
+
+on:
+  schedule:
+    - cron: "15 * * * *" # Jalan otomatis tiap jam lewat 15 menit (setelah Wemos upload data)
+  workflow_dispatch:
+
+jobs:
+  run-forecast:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r analytics/requirements.txt
+
+      - name: Run forecasting engine
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DEVICE_ID: ${{ vars.DEVICE_ID || 'kolam-node-01' }}
+        run: python analytics/forecast_and_analyze.py --horizon 48
