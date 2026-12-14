@@ -1,0 +1,12 @@
+# Dependensi & build Next.js
+node_modules/
+.next/
+out/
+
+# Environment variables rahasia
+.env*
+!.env.local.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
