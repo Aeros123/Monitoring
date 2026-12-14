@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="AquaSense" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>AquaSense IoT — Monitoring &amp; Prediksi Kualitas Air</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-12 overflow-x-hidden">
+  <!-- Header -->
+  <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+              AquaSense — Monitoring Kualitas Air
+            </h1>
+            <span id="modeBadge" class="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+              <span id="modeDot" class="h-1.5 w-1.5 rounded-full bg-indigo-500"></span>
+              <span id="modeText">Memuat...</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">
+            Node <span id="deviceIdLabel" class="font-mono font-medium text-slate-700">kolam-node-01</span> • Sampling tiap 1 jam • Update:
+            <span id="lastUpdateLabel" class="font-medium text-slate-700">--</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
+        <button id="refreshBtn" type="button" class="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:flex-none">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 20 12M18.36 5.64A9 9 0 0 0 4 12" />
+          </svg>
+          Refresh
+        </button>
+        <button id="exportBtn" type="button" class="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 sm:flex-none">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          Export CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto mt-4 max-w-7xl space-y-4 px-3 sm:mt-6 sm:space-y-6 sm:px-6">
+    <!-- Banner Info Mode Preview -->
+    <div id="demoBanner" class="hidden flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 text-xs text-indigo-900 sm:px-4">
+      <p id="demoBannerText">
+        <strong>Preview Simulasi 30 Hari (720 Data / Jam):</strong> Belum ada data masuk di Supabase untuk node ini, sehingga dashboard menampilkan simulasi. Begitu Wemos D1 Mini mengirim data, dashboard otomatis menampilkan data riil.
+      </p>
+      <span id="sampleCountBadge" class="font-mono text-[11px] font-semibold text-indigo-700">720 sampel</span>
+    </div>
+
+    <!-- Row 1: WQI + 5 Kartu Sensor -->
+    <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6">
+      <div class="col-span-2 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Indeks WQI</span>
+          <span id="wqiBadge" class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <span id="wqiDot" class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            <span id="wqiStatusText">--</span>
+          </span>
+        </div>
+        <div class="my-2 flex items-baseline gap-1.5">
+          <span id="wqiValue" class="text-3xl font-extrabold text-slate-900">--</span>
+          <span class="text-xs font-medium text-slate-400">/ 100</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500">
+          <span>Standar Baku Mutu</span>
+          <span id="rssiLabel" class="font-mono">-- dBm</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span class="font-semibold">pH Air</span>
+          <span class="text-teal-600 font-bold">pH</span>
+        </div>
+        <p id="valPh" class="mt-2 text-2xl font-bold text-slate-900">--</p>
+        <p class="mt-1 text-[11px] text-slate-500">Ideal: 6.5 – 8.5</p>
+        <p id="voltPh" class="mt-0.5 font-mono text-[10px] text-slate-400">pH-4502C • --V</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span class="font-semibold">TDS Terlarut</span>
+          <span class="text-sky-600 font-bold">ppm</span>
+        </div>
+        <p class="mt-2 text-2xl font-bold"><span id="valTds" class="text-slate-900">--</span> <span class="text-xs font-medium text-slate-400">ppm</span></p>
+        <p class="mt-1 text-[11px] text-slate-500">Maks aman: 500 ppm</p>
+        <p id="voltTds" class="mt-0.5 font-mono text-[10px] text-slate-400">SEN0244 • --V</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span class="font-semibold">Kekeruhan</span>
+          <span class="text-amber-600 font-bold">NTU</span>
+        </div>
+        <p class="mt-2 text-2xl font-bold"><span id="valTurb" class="text-slate-900">--</span> <span class="text-xs font-medium text-slate-400">NTU</span></p>
+        <p class="mt-1 text-[11px] text-slate-500">Maks aman: 30 NTU</p>
+        <p id="voltTurb" class="mt-0.5 font-mono text-[10px] text-slate-400">AB147 • --V</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span class="font-semibold">Suhu Air</span>
+          <span class="text-orange-500 font-bold">°C</span>
+        </div>
+        <p class="mt-2 text-2xl font-bold"><span id="valTemp" class="text-slate-900">--</span> <span class="text-xs font-medium text-slate-400">°C</span></p>
+        <p class="mt-1 text-[11px] text-slate-500">Normal: 25 – 30°C</p>
+        <p class="mt-0.5 font-mono text-[10px] text-slate-400">DS18B20 • ATC aktif</p>
+      </div>
+
+      <div class="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:col-span-1">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span class="font-semibold">Level Air</span>
+          <span class="text-cyan-600 font-bold">LVL</span>
+        </div>
+        <p id="valLevel" class="mt-2 text-xl font-bold text-emerald-700">--</p>
+        <p id="levelHint" class="mt-1 text-[11px] text-slate-500">Menunggu data sensor</p>
+        <p class="mt-0.5 font-mono text-[10px] text-slate-400">XKC-Y25-NPN • Non-contact</p>
+      </div>
+    </section>
+
+    <!-- Row 2: Grafik Historis & Prediksi -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Grafik Historis &amp; Prediksi 48 Jam Ke Depan</h2>
+          <p id="forecastSubtitle" class="text-xs text-slate-500">Model prediksi: --</p>
+        </div>
+
+        <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+          <div id="paramTabs" class="grid w-full grid-cols-4 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] sm:inline-flex sm:w-auto sm:text-xs">
+            <button data-param="ph" class="param-btn rounded-md bg-white px-2 py-1.5 font-medium text-teal-700 shadow-sm sm:px-2.5 sm:py-1">pH Air</button>
+            <button data-param="tds_ppm" class="param-btn rounded-md px-2 py-1.5 font-medium text-slate-600 sm:px-2.5 sm:py-1">TDS</button>
+            <button data-param="turbidity_ntu" class="param-btn rounded-md px-2 py-1.5 font-medium text-slate-600 sm:px-2.5 sm:py-1">Kekeruhan</button>
+            <button data-param="temperature_c" class="param-btn rounded-md px-2 py-1.5 font-medium text-slate-600 sm:px-2.5 sm:py-1">Suhu Air</button>
+          </div>
+
+          <div id="rangeTabs" class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button data-range="24h" class="range-btn rounded-md px-2.5 py-1.5 font-medium text-slate-600 sm:py-1">24 Jam</button>
+            <button data-range="7d" class="range-btn rounded-md px-2.5 py-1.5 font-medium text-slate-600 sm:py-1">7 Hari</button>
+            <button data-range="30d" class="range-btn rounded-md bg-white px-2.5 py-1.5 font-medium text-slate-900 shadow-sm sm:py-1">30 Hari</button>
+          </div>
+
+          <label class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-800">
+            <input id="forecastToggle" type="checkbox" checked class="accent-indigo-600" />
+            Prediksi
+          </label>
+        </div>
+      </div>
+
+      <div class="relative h-64 w-full sm:h-80">
+        <canvas id="waterChart"></canvas>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+        <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-4 bg-teal-700 inline-block"></span> Data Sensor Aktual (1 jam)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-4 border-t-2 border-dashed border-indigo-600 inline-block"></span> Prediksi 48 Jam</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-3 w-4 rounded bg-indigo-500/20 inline-block"></span> Interval Kepercayaan 95%</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-4 border-t-2 border-dashed border-amber-500 inline-block"></span> Batas Baku Mutu</span>
+      </div>
+    </section>
+
+    <!-- Row 3: Analisis Statistik + Peringatan & Rekomendasi -->
+    <section class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 id="statsTitle" class="text-base font-bold text-slate-900">Ringkasan Analisis Statistik (30 Hari)</h2>
+          <span id="statsCount" class="text-xs text-slate-500">-- sampel</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="py-2 pr-3 font-semibold">Parameter</th>
+                <th class="px-3 py-2 font-semibold">Terbaru</th>
+                <th class="px-3 py-2 font-semibold">Minimum</th>
+                <th class="px-3 py-2 font-semibold">Rata-rata</th>
+                <th class="px-3 py-2 font-semibold">Maksimum</th>
+                <th class="px-3 py-2 font-semibold">Std Dev</th>
+                <th class="pl-3 py-2 font-semibold">Tren / 24 Jam</th>
+              </tr>
+            </thead>
+            <tbody id="statsBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="mt-5 border-t border-slate-100 pt-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Deteksi Anomali Statistik (Z-Score ≥ 2.4)</h3>
+          <div id="anomalyContainer" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900">Peringatan &amp; Rekomendasi</h2>
+        <p class="text-xs text-slate-500">Evaluasi otomatis terhadap standar baku mutu air.</p>
+        <div id="warningsContainer" class="mt-3 space-y-2"></div>
+        <div class="mt-4 border-t border-slate-100 pt-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Saran Tindakan</h3>
+          <ul id="recommendationsList" class="mt-2 space-y-1.5 text-xs text-slate-700"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 4: Log Pemeliharaan & 10 Rekaman Terbaru -->
+    <section class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900">Log Pemeliharaan</h2>
+        <p class="mt-0.5 text-xs text-slate-500">Catat ganti air atau pembersihan probe selama 1 bulan.</p>
+
+        <form id="logForm" class="mt-3 space-y-2">
+          <select id="logCategory" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 focus:border-teal-600 focus:outline-none">
+            <option value="sensor_clean">Pembersihan Probe</option>
+            <option value="calibration">Kalibrasi Sensor</option>
+            <option value="water_change">Ganti Air</option>
+            <option value="other">Lainnya</option>
+          </select>
+          <div class="flex gap-2">
+            <input id="logNote" type="text" placeholder="Contoh: Bersihkan lensa AB147..." class="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none" />
+            <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">Simpan</button>
+          </div>
+          <p class="text-[10px] text-slate-400">Catatan lokal disimpan di browser pada hosting statis.</p>
+        </form>
+
+        <div id="logsContainer" class="mt-4 max-h-56 space-y-2 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+        <h2 class="text-base font-bold text-slate-900">10 Rekaman Data Terbaru (Interval 1 Jam)</h2>
+        <p class="text-xs text-slate-500">Menyertakan nilai tegangan mentah ADS1115 untuk verifikasi kalibrasi instrumen.</p>
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="py-2 pr-3 font-semibold">Waktu (WIB)</th>
+                <th class="px-2 py-2 font-semibold">pH</th>
+                <th class="px-2 py-2 font-semibold">TDS</th>
+                <th class="px-2 py-2 font-semibold">Turbidity</th>
+                <th class="px-2 py-2 font-semibold">Suhu</th>
+                <th class="px-2 py-2 font-semibold">Level</th>
+                <th class="px-2 py-2 font-semibold">WQI</th>
+                <th class="pl-2 py-2 font-semibold">Raw Volt (pH / TDS / Turb)</th>
+              </tr>
+            </thead>
+            <tbody id="recentBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Konfigurasi Supabase (HANYA gunakan URL & Publishable/Anon key read-only di frontend!)
+    const SUPABASE_URL = "https://wzpkvsbixzveuiswewve.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_908vmN0i9HBTXcg2dGkkSQ_FjtFkOb-";
+    const DEVICE_ID = "kolam-node-01";
+
+    const WATER_STANDARD = { ph_min: 6.5, ph_max: 8.5, tds_max: 500, turbidity_max: 30, temp_min: 25, temp_max: 30 };
+    const PARAM_META = {
+      ph: { label: "pH Air", unit: "pH", minBound: 0, maxBound: 14 },
+      tds_ppm: { label: "TDS", unit: "ppm", minBound: 0, maxBound: 2000 },
+      turbidity_ntu: { label: "Kekeruhan", unit: "NTU", minBound: 0, maxBound: 3000 },
+      temperature_c: { label: "Suhu Air", unit: "°C", minBound: 0, maxBound: 60 },
+    };
+    const CATEGORY_LABELS = { sensor_clean: "Pembersihan Probe", calibration: "Kalibrasi Sensor", water_change: "Ganti Air", other: "Lainnya" };
+
+    let state = {
+      mode: "demo",
+      range: "30d",
+      selectedParam: "ph",
+      showForecast: true,
+      allReadings: [],
+      forecasts: { ph: [], tds_ppm: [], turbidity_ntu: [], temperature_c: [] },
+      forecastModel: "ts-seasonal-diurnal-24h",
+      logs: [],
+      chart: null,
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function evaluateWaterQuality(r) {
+      const s = WATER_STANDARD;
+      const phMid = (s.ph_min + s.ph_max) / 2;
+      const phHalf = Math.max((s.ph_max - s.ph_min) / 2, 0.5);
+      const phScore = clamp(100 - (Math.abs(r.ph - phMid) / (phHalf * 1.6)) * 100, 0, 100);
+      const tdsRatio = r.tds_ppm / s.tds_max;
+      const tdsScore = tdsRatio <= 0.7 ? 100 : clamp(100 - ((tdsRatio - 0.7) / 0.6) * 100, 0, 100);
+      const turbRatio = r.turbidity_ntu / s.turbidity_max;
+      const turbScore = turbRatio <= 0.65 ? 100 : clamp(100 - ((turbRatio - 0.65) / 0.75) * 100, 0, 100);
+      const tempVal = r.temperature_c ?? 27.5;
+      const tempMid = (s.temp_min + s.temp_max) / 2;
+      const tempHalf = Math.max((s.temp_max - s.temp_min) / 2, 1.5);
+      const tempScore = clamp(100 - (Math.abs(tempVal - tempMid) / (tempHalf * 1.8)) * 100, 0, 100);
+      const levelScore = r.water_level === 1 ? 100 : 10;
+      const wqi = Number((phScore * 0.3 + tdsScore * 0.25 + turbScore * 0.2 + tempScore * 0.15 + levelScore * 0.1).toFixed(1));
+      const isDanger = r.water_level === 0 || r.ph < s.ph_min - 0.5 || r.ph > s.ph_max + 0.5 || r.tds_ppm > s.tds_max * 1.2 || r.turbidity_ntu > s.turbidity_max * 1.4 || tempVal < s.temp_min - 2.5 || tempVal > s.temp_max + 2.5;
+      const isWarn = r.ph < s.ph_min || r.ph > s.ph_max || r.tds_ppm > s.tds_max * 0.85 || r.turbidity_ntu > s.turbidity_max * 0.85 || tempVal < s.temp_min || tempVal > s.temp_max;
+      const status = (isDanger || wqi < 55) ? "danger" : (isWarn || wqi < 78) ? "warning" : "normal";
+      return { wqi, status };
+    }
+
+    function generateDemoReadings(hours = 720) {
+      const now = new Date();
+      now.setMinutes(0, 0, 0);
+      const endMs = now.getTime();
+      const rows = [];
+      for (let i = 0; i < hours; i++) {
+        const tsMs = endMs - (hours - 1 - i) * 3600000;
+        const h = new Date(tsMs).getHours();
+        const diurnal = Math.sin((2 * Math.PI * (h - 8)) / 24);
+        const noise = Math.sin(i * 1.73) * 0.5 + Math.cos(i * 0.91) * 0.5;
+        const temperature_c = Number((27.2 + 1.45 * diurnal + 0.35 * Math.sin(i / 48) + noise * 0.22).toFixed(2));
+        const ph = Number((7.28 + 0.21 * diurnal - 0.00025 * i + noise * 0.07).toFixed(2));
+        let tdsBase = 245 + 0.31 * i + 5.5 * diurnal + noise * 6.5;
+        if (i >= 360) tdsBase -= 85;
+        if (i >= 600) tdsBase -= 72;
+        if (i === hours - 19) tdsBase += 78;
+        const tds_ppm = Number(Math.max(80, tdsBase).toFixed(1));
+        let turbBase = 13.5 + 0.016 * i + 1.1 * diurnal + noise * 1.4;
+        if (i >= 360) turbBase -= 5.2;
+        if (i >= 600) turbBase -= 4.1;
+        if (i === hours - 19) turbBase += 14.5;
+        const turbidity_ntu = Number(Math.max(1.5, turbBase).toFixed(1));
+        const water_level = (i >= 596 && i <= 599) ? 0 : 1;
+        const ev = evaluateWaterQuality({ ph, tds_ppm, turbidity_ntu, temperature_c, water_level });
+        rows.push({
+          device_id: DEVICE_ID,
+          recorded_at: new Date(tsMs).toISOString(),
+          ph, tds_ppm, turbidity_ntu, temperature_c, water_level,
+          ph_voltage: Number((2.5 - (ph - 6.86) * 0.18).toFixed(4)),
+          tds_voltage: Number((tds_ppm / 360).toFixed(4)),
+          turbidity_voltage: Number((4.15 - Math.min(turbidity_ntu, 200) * 0.006).toFixed(4)),
+          wifi_rssi: -61 + Math.round(noise * 4),
+          wqi_score: ev.wqi,
+          status: ev.status,
+        });
+      }
+      return rows;
+    }
+
+    function computeForecasts(readings, horizonHours = 48) {
+      const out = { ph: [], tds_ppm: [], turbidity_ntu: [], temperature_c: [] };
+      if (!readings.length) return { forecasts: out, model: "no-data" };
+      const hasSeasonal = readings.length >= 48;
+      const model = hasSeasonal ? "ts-seasonal-diurnal-24h" : "ts-damped-trend";
+      const lastTs = new Date(readings[readings.length - 1].recorded_at).getTime();
+
+      for (const param of Object.keys(PARAM_META)) {
+        const meta = PARAM_META[param];
+        const series = readings.map(r => ({ ts: new Date(r.recorded_at).getTime(), val: r[param] })).filter(x => x.val !== null && Number.isFinite(x.val));
+        if (!series.length) continue;
+        const recent = series.slice(-Math.min(series.length, 168));
+        const mean = recent.reduce((a, b) => a + b.val, 0) / recent.length;
+        const buckets = Array.from({ length: 24 }, () => []);
+        recent.forEach(p => buckets[new Date(p.ts).getHours()].push(p.val - mean));
+        const seasonal = buckets.map(b => b.length ? b.reduce((s, v) => s + v, 0) / b.length : 0);
+        const tail = recent.slice(-Math.min(recent.length, 48));
+        let slope = 0;
+        if (tail.length >= 4) {
+          const t0 = tail[0].ts;
+          const xs = tail.map(p => (p.ts - t0) / 3600000);
+          const ys = tail.map(p => hasSeasonal ? p.val - seasonal[new Date(p.ts).getHours()] : p.val);
+          const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+          const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+          let num = 0, den = 0;
+          for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+          if (den > 1e-6) slope = num / den;
+        }
+        const lastVal = series[series.length - 1].val;
+        const baseLast = hasSeasonal ? lastVal - seasonal[new Date(lastTs).getHours()] : lastVal;
+        const resids = tail.map(p => p.val - (hasSeasonal ? mean + seasonal[new Date(p.ts).getHours()] : mean));
+        const std = Math.max(Math.sqrt(resids.reduce((s, r) => s + r * r, 0) / Math.max(resids.length, 1)), param === "ph" ? 0.08 : param === "temperature_c" ? 0.25 : 2.5);
+        for (let h = 1; h <= horizonHours; h++) {
+          const targetTs = lastTs + h * 3600000;
+          const damped = (1 - Math.pow(0.96, h)) / 0.04;
+          const pred = Number(clamp(baseLast + slope * damped + (hasSeasonal ? seasonal[new Date(targetTs).getHours()] : 0), meta.minBound, meta.maxBound).toFixed(2));
+          const margin = 1.96 * std * Math.sqrt(1 + h / 36);
+          out[param].push({
+            target_at: new Date(targetTs).toISOString(),
+            horizon_hours: h,
+            predicted_value: pred,
+            lower_bound: Number(clamp(pred - margin, meta.minBound, meta.maxBound).toFixed(2)),
+            upper_bound: Number(clamp(pred + margin, meta.minBound, meta.maxBound).toFixed(2)),
+          });
+        }
+      }
+      return { forecasts: out, model };
+    }
+
+    function loadLocalLogs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("aquasense_logs") || "null");
+        if (Array.isArray(saved) && saved.length) return saved;
+      } catch {}
+      return [
+        { id: 1, category: "water_change", logged_at: new Date(Date.now() - 15 * 86400000).toISOString(), note: "Penggantian air 30% + pembersihan endapan dasar" },
+        { id: 2, category: "sensor_clean", logged_at: new Date(Date.now() - 8 * 86400000).toISOString(), note: "Pembersihan biofilm lensa Turbidity AB147 & probe pH" },
+      ];
+    }
+
+    async function fetchSupabaseData() {
+      const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}` };
+      const since = encodeURIComponent(new Date(Date.now() - 31 * 86400000).toISOString());
+      const [rRes, fRes, lRes] = await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/readings?device_id=eq.${DEVICE_ID}&recorded_at=gte.${since}&order=recorded_at.asc&limit=1000`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/forecasts?device_id=eq.${DEVICE_ID}&order=target_at.asc&limit=300`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/maintenance_logs?device_id=eq.${DEVICE_ID}&order=logged_at.desc&limit=20`, { headers }),
+      ]);
+      if (!rRes.ok) throw new Error("Gagal mengambil data readings");
+      const readings = await rRes.json();
+      if (!readings.length) return null;
+
+      const parsedReadings = readings.map(r => {
+        const base = {
+          ph: Number(r.ph),
+          tds_ppm: Number(r.tds_ppm),
+          turbidity_ntu: Number(r.turbidity_ntu),
+          temperature_c: r.temperature_c !== null ? Number(r.temperature_c) : null,
+          water_level: Number(r.water_level) === 1 ? 1 : 0,
+        };
+        const ev = evaluateWaterQuality(base);
+        return {
+          ...base,
+          device_id: r.device_id,
+          recorded_at: r.recorded_at,
+          ph_voltage: r.ph_voltage !== null ? Number(r.ph_voltage) : null,
+          tds_voltage: r.tds_voltage !== null ? Number(r.tds_voltage) : null,
+          turbidity_voltage: r.turbidity_voltage !== null ? Number(r.turbidity_voltage) : null,
+          wifi_rssi: r.wifi_rssi,
+          wqi_score: ev.wqi,
+          status: ev.status,
+        };
+      });
+
+      const dbForecasts = { ph: [], tds_ppm: [], turbidity_ntu: [], temperature_c: [] };
+      let model = "";
+      if (fRes.ok) {
+        const fRows = await fRes.json();
+        if (fRows.length) {
+          model = fRows[0].model_name || "holt-winters-24h";
+          fRows.forEach(f => {
+            if (dbForecasts[f.parameter]) {
+              dbForecasts[f.parameter].push({
+                target_at: f.target_at,
+                horizon_hours: Number(f.horizon_hours),
+                predicted_value: Number(f.predicted_value),
+                lower_bound: Number(f.lower_bound),
+                upper_bound: Number(f.upper_bound),
+              });
+            }
+          });
+        }
+      }
+
+      const logs = lRes.ok ? await lRes.json() : loadLocalLogs();
+      return { readings: parsedReadings, forecasts: dbForecasts, model, logs: logs.length ? logs : loadLocalLogs() };
+    }
+
+    function filterByRange(rows, range) {
+      if (!rows.length) return [];
+      const latestMs = new Date(rows[rows.length - 1].recorded_at).getTime();
+      const hrs = range === "24h" ? 24 : range === "7d" ? 168 : 720;
+      return rows.filter(r => new Date(r.recorded_at).getTime() >= latestMs - hrs * 3600000);
+    }
+
+    function renderDashboard() {
+      const windowed = filterByRange(state.allReadings, state.range);
+      const latest = state.allReadings[state.allReadings.length - 1];
+      const isLive = state.mode === "live";
+
+      document.getElementById("modeBadge").className = isLive
+        ? "inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"
+        : "inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700";
+      document.getElementById("modeDot").className = isLive ? "h-1.5 w-1.5 rounded-full bg-emerald-500" : "h-1.5 w-1.5 rounded-full bg-indigo-500";
+      document.getElementById("modeText").textContent = isLive ? "Live Supabase IoT" : "Mode Preview 30 Hari";
+      document.getElementById("demoBanner").classList.toggle("hidden", isLive);
+      document.getElementById("sampleCountBadge").textContent = `${windowed.length} sampel`;
+
+      if (latest) {
+        document.getElementById("lastUpdateLabel").textContent = new Date(latest.recorded_at).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        document.getElementById("wqiValue").textContent = latest.wqi_score;
+        document.getElementById("rssiLabel").textContent = `${latest.wifi_rssi ?? "--"} dBm`;
+        const b = latest.status === "normal"
+          ? ["Optimal", "border-emerald-200 bg-emerald-50 text-emerald-700", "bg-emerald-500"]
+          : latest.status === "warning"
+            ? ["Waspada", "border-amber-200 bg-amber-50 text-amber-700", "bg-amber-500"]
+            : ["Kritis", "border-rose-200 bg-rose-50 text-rose-700", "bg-rose-500"];
+        document.getElementById("wqiStatusText").textContent = b[0];
+        document.getElementById("wqiBadge").className = `inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${b[1]}`;
+        document.getElementById("wqiDot").className = `h-1.5 w-1.5 rounded-full ${b[2]}`;
+
+        const phEl = document.getElementById("valPh");
+        phEl.textContent = latest.ph.toFixed(2);
+        phEl.className = `mt-2 text-2xl font-bold ${latest.ph >= WATER_STANDARD.ph_min && latest.ph <= WATER_STANDARD.ph_max ? "text-emerald-600" : "text-rose-600"}`;
+        document.getElementById("voltPh").textContent = `pH-4502C • ${latest.ph_voltage?.toFixed(2) ?? "--"}V`;
+
+        const tdsEl = document.getElementById("valTds");
+        tdsEl.textContent = latest.tds_ppm.toFixed(0);
+        tdsEl.className = latest.tds_ppm <= WATER_STANDARD.tds_max ? "text-emerald-600" : "text-rose-600";
+        document.getElementById("voltTds").textContent = `SEN0244 • ${latest.tds_voltage?.toFixed(2) ?? "--"}V`;
+
+        const turbEl = document.getElementById("valTurb");
+        turbEl.textContent = latest.turbidity_ntu.toFixed(1);
+        turbEl.className = latest.turbidity_ntu <= WATER_STANDARD.turbidity_max ? "text-emerald-600" : "text-rose-600";
+        document.getElementById("voltTurb").textContent = `AB147 • ${latest.turbidity_voltage?.toFixed(2) ?? "--"}V`;
+
+        const tempEl = document.getElementById("valTemp");
+        tempEl.textContent = latest.temperature_c !== null ? latest.temperature_c.toFixed(1) : "--";
+        tempEl.className = (latest.temperature_c >= WATER_STANDARD.temp_min && latest.temperature_c <= WATER_STANDARD.temp_max) ? "text-emerald-600" : "text-amber-600";
+
+        const lvlEl = document.getElementById("valLevel");
+        lvlEl.textContent = latest.water_level === 1 ? "Cukup" : "Surut!";
+        lvlEl.className = `mt-2 text-xl font-bold ${latest.water_level === 1 ? "text-emerald-700" : "text-rose-700"}`;
+        document.getElementById("levelHint").textContent = latest.water_level === 1 ? "Probe pH terendam aman" : "Segera isi ulang air";
+      }
+
+      renderChart(windowed);
+      renderStatsAndAnomalies(windowed);
+      renderWarnings(latest);
+      renderLogs();
+      renderRecentTable(windowed);
+    }
+
+    function renderChart(windowed) {
+      const param = state.selectedParam;
+      const meta = PARAM_META[param];
+      const fc = state.forecasts[param] || [];
+      const next24 = fc.find(f => f.horizon_hours === 24) || fc[fc.length - 1];
+      document.getElementById("forecastSubtitle").innerHTML = `Model prediksi: <span class="font-mono font-medium text-indigo-700">${state.forecastModel}</span>` + (next24 ? ` • Estimasi +24 jam: <strong class="text-slate-800">${next24.predicted_value} ${meta.unit}</strong> <span class="text-slate-400">(${next24.lower_bound} – ${next24.upper_bound})</span>` : "");
+
+      const step = (state.range === "30d" && windowed.length > 300) ? 3 : 1;
+      const sampled = windowed.filter((_, i) => i % step === 0 || i === windowed.length - 1);
+      const labels = sampled.map(r => {
+        const d = new Date(r.recorded_at);
+        return state.range === "24h" ? d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+      });
+      const actualData = sampled.map(r => r[param]);
+      const predData = new Array(sampled.length).fill(null);
+      const upperData = new Array(sampled.length).fill(null);
+      const lowerData = new Array(sampled.length).fill(null);
+
+      if (state.showForecast && fc.length) {
+        if (sampled.length) predData[sampled.length - 1] = actualData[actualData.length - 1];
+        fc.forEach(f => {
+          const d = new Date(f.target_at);
+          labels.push(state.range === "24h" ? d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }));
+          actualData.push(null);
+          predData.push(f.predicted_value);
+          upperData.push(f.upper_bound);
+          lowerData.push(f.lower_bound);
+        });
+      }
+
+      const datasets = [
+        {
+          label: `${meta.label} (Aktual)`,
+          data: actualData,
+          borderColor: "#0f766e",
+          backgroundColor: "rgba(15, 118, 110, 0.14)",
+          borderWidth: 2.2,
+          fill: true,
+          pointRadius: 0,
+          tension: 0.25,
+        },
+      ];
+
+      if (state.showForecast && fc.length) {
+        datasets.push(
+          { label: "Batas Atas 95%", data: upperData, borderColor: "transparent", backgroundColor: "rgba(99, 102, 241, 0.15)", pointRadius: 0, fill: "+1", tension: 0.25 },
+          { label: "Batas Bawah 95%", data: lowerData, borderColor: "transparent", pointRadius: 0, fill: false, tension: 0.25 },
+          { label: `${meta.label} (Prediksi)`, data: predData, borderColor: "#4f46e5", borderWidth: 2.2, borderDash: [6, 4], pointRadius: 0, fill: false, tension: 0.25 }
+        );
+      }
+
+      const thresholdLines = param === "ph"
+        ? [{ v: WATER_STANDARD.ph_min, c: "#f59e0b" }, { v: WATER_STANDARD.ph_max, c: "#f59e0b" }]
+        : param === "tds_ppm"
+          ? [{ v: WATER_STANDARD.tds_max, c: "#ef4444" }]
+          : param === "turbidity_ntu"
+            ? [{ v: WATER_STANDARD.turbidity_max, c: "#ef4444" }]
+            : [{ v: WATER_STANDARD.temp_min, c: "#0284c7" }, { v: WATER_STANDARD.temp_max, c: "#ef4444" }];
+
+      thresholdLines.forEach((t, idx) => {
+        datasets.push({
+          label: idx === 0 ? `Batas (${t.v} ${meta.unit})` : `Batas (${t.v} ${meta.unit})`,
+          data: new Array(labels.length).fill(t.v),
+          borderColor: t.c,
+          borderWidth: 1.4,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: false,
+        });
+      });
+
+      const ctx = document.getElementById("waterChart").getContext("2d");
+      if (state.chart) state.chart.destroy();
+      state.chart = new Chart(ctx, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { maxTicksLimit: 8, font: { size: 10 }, color: "#64748b" }, grid: { display: false } },
+            y: { ticks: { font: { size: 10 }, color: "#64748b" }, grid: { color: "#e2e8f0" } },
+          },
+        },
+      });
+    }
+
+    function renderStatsAndAnomalies(windowed) {
+      document.getElementById("statsTitle").textContent = `Ringkasan Analisis Statistik (${state.range === "24h" ? "24 Jam" : state.range === "7d" ? "7 Hari" : "30 Hari"})`;
+      document.getElementById("statsCount").textContent = `${windowed.length} sampel`;
+      const body = document.getElementById("statsBody");
+      const anomBox = document.getElementById("anomalyContainer");
+      const anomalies = [];
+
+      body.innerHTML = Object.keys(PARAM_META).map(param => {
+        const meta = PARAM_META[param];
+        const vals = windowed.map(r => r[param]).filter(v => v !== null && Number.isFinite(v));
+        if (!vals.length) return "";
+        const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const std = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
+        const slope24 = vals.length >= 4 ? ((vals[vals.length - 1] - vals[0]) / Math.max(vals.length / 24, 1)) : 0;
+
+        if (std > 1e-4 && vals.length >= 12) {
+          windowed.forEach(r => {
+            if (r[param] === null) return;
+            const z = Math.abs(r[param] - mean) / std;
+            if (z >= 2.4) anomalies.push({ time: r.recorded_at, label: meta.label, unit: meta.unit, val: r[param], z: z.toFixed(2) });
+          });
+        }
+
+        const trendCls = slope24 > 0.01 ? "text-amber-700" : slope24 < -0.01 ? "text-sky-700" : "text-slate-500";
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-2.5 pr-3 font-semibold text-slate-800">${meta.label} <span class="font-normal text-slate-400">(${meta.unit})</span></td>
+            <td class="px-3 py-2.5 font-mono font-semibold text-slate-900">${vals[vals.length - 1].toFixed(2)}</td>
+            <td class="px-3 py-2.5 font-mono text-slate-600">${Math.min(...vals).toFixed(2)}</td>
+            <td class="px-3 py-2.5 font-mono text-slate-700">${mean.toFixed(2)}</td>
+            <td class="px-3 py-2.5 font-mono text-slate-600">${Math.max(...vals).toFixed(2)}</td>
+            <td class="px-3 py-2.5 font-mono text-slate-500">±${std.toFixed(2)}</td>
+            <td class="pl-3 py-2.5 font-mono font-medium ${trendCls}">${slope24 > 0 ? "+" : ""}${slope24.toFixed(2)}</td>
+          </tr>`;
+      }).join("");
+
+      anomalies.sort((a, b) => new Date(b.time) - new Date(a.time));
+      anomBox.innerHTML = anomalies.length
+        ? anomalies.slice(0, 4).map(a => `
+            <div class="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs">
+              <div>
+                <p class="font-semibold text-amber-900">${a.label}: ${a.val} ${a.unit}</p>
+                <p class="text-[11px] text-amber-700">${new Date(a.time).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+              </div>
+              <span class="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-800">z=${a.z}</span>
+            </div>`).join("")
+        : `<p class="text-xs text-slate-500">Tidak ada lonjakan anomali signifikan pada periode ini.</p>`;
+    }
+
+    function renderWarnings(latest) {
+      const wBox = document.getElementById("warningsContainer");
+      const rList = document.getElementById("recommendationsList");
+      const warnings = [];
+      const recs = [];
+      if (latest) {
+        if (latest.water_level === 0) {
+          warnings.push({ sev: "danger", title: "Level Air (XKC-Y25)", msg: "Air berada di bawah batas sensor. Segera tambah air agar probe pH tidak mengering." });
+          recs.push("Tambahkan air bersih hingga sensor XKC-Y25 kembali terdeteksi (Cukup).");
+        }
+        if (latest.ph < WATER_STANDARD.ph_min || latest.ph > WATER_STANDARD.ph_max) {
+          warnings.push({ sev: "warning", title: "pH Air", msg: `pH (${latest.ph}) di luar rentang ideal (${WATER_STANDARD.ph_min}–${WATER_STANDARD.ph_max}).` });
+          recs.push("Lakukan koreksi pH atau penggantian air parsial 20%.");
+        }
+        if (latest.tds_ppm > WATER_STANDARD.tds_max) {
+          warnings.push({ sev: "warning", title: "TDS", msg: `TDS (${latest.tds_ppm} ppm) melebihi ambang aman ${WATER_STANDARD.tds_max} ppm.` });
+          recs.push("Lakukan pengurasan parsial 20–30% untuk menurunkan TDS.");
+        }
+        if (latest.turbidity_ntu > WATER_STANDARD.turbidity_max) {
+          warnings.push({ sev: "warning", title: "Kekeruhan", msg: `Kekeruhan (${latest.turbidity_ntu} NTU) melewati batas ${WATER_STANDARD.turbidity_max} NTU.` });
+          recs.push("Bersihkan filter mekanis dan lensa probe AB147.");
+        }
+      }
+      if (!recs.length) recs.push("Seluruh parameter berada dalam kondisi optimal. Pertahankan pembersihan probe rutin seminggu sekali.");
+      wBox.innerHTML = warnings.length
+        ? warnings.map(w => `<div class="rounded-xl border p-3 text-xs ${w.sev === "danger" ? "border-rose-200 bg-rose-50 text-rose-900" : "border-amber-200 bg-amber-50 text-amber-900"}"><p class="font-semibold">${w.title}</p><p class="mt-0.5">${w.msg}</p></div>`).join("")
+        : `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">Tidak ada pelanggaran ambang batas saat ini maupun dalam prediksi 48 jam ke depan.</div>`;
+      rList.innerHTML = recs.map(r => `<li class="flex items-start gap-2"><span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600 inline-block"></span><span>${r}</span></li>`).join("");
+    }
+
+    function renderLogs() {
+      const box = document.getElementById("logsContainer");
+      box.innerHTML = state.logs.map(l => `
+        <div class="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-teal-800">${CATEGORY_LABELS[l.category] || l.category}</span>
+            <span class="text-[10px] text-slate-400">${new Date(l.logged_at).toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}</span>
+          </div>
+          <p class="mt-1 text-slate-600">${l.note}</p>
+        </div>`).join("");
+    }
+
+    function renderRecentTable(windowed) {
+      document.getElementById("recentBody").innerHTML = windowed.slice(-10).reverse().map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 pr-3 whitespace-nowrap text-slate-700">${new Date(r.recorded_at).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+          <td class="px-2 py-2 font-mono font-medium text-slate-900">${r.ph.toFixed(2)}</td>
+          <td class="px-2 py-2 font-mono text-slate-800">${r.tds_ppm.toFixed(0)}</td>
+          <td class="px-2 py-2 font-mono text-slate-800">${r.turbidity_ntu.toFixed(1)}</td>
+          <td class="px-2 py-2 font-mono text-slate-800">${r.temperature_c !== null ? r.temperature_c.toFixed(1) + "°C" : "-"}</td>
+          <td class="px-2 py-2"><span class="rounded px-1.5 py-0.5 text-[10px] font-semibold ${r.water_level === 1 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">${r.water_level === 1 ? "OK" : "SURUT"}</span></td>
+          <td class="px-2 py-2 font-mono font-semibold text-teal-700">${r.wqi_score}</td>
+          <td class="pl-2 py-2 font-mono text-[11px] text-slate-400">${r.ph_voltage?.toFixed(2) ?? "-"}V / ${r.tds_voltage?.toFixed(2) ?? "-"}V / ${r.turbidity_voltage?.toFixed(2) ?? "-"}V</td>
+        </tr>`).join("");
+    }
+
+    function exportCsv() {
+      const header = "device_id,recorded_at,ph,tds_ppm,turbidity_ntu,temperature_c,water_level,wqi_score,status,ph_voltage,tds_voltage,turbidity_voltage,wifi_rssi";
+      const lines = state.allReadings.map(r => [r.device_id, r.recorded_at, r.ph, r.tds_ppm, r.turbidity_ntu, r.temperature_c ?? "", r.water_level, r.wqi_score, r.status, r.ph_voltage ?? "", r.tds_voltage ?? "", r.turbidity_voltage ?? "", r.wifi_rssi ?? ""].join(","));
+      const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `kualitas-air-${DEVICE_ID}-30hari.csv`;
+      a.click();
+    }
+
+    async function loadAll() {
+      try {
+        const live = await fetchSupabaseData();
+        if (live) {
+          state.mode = "live";
+          state.allReadings = live.readings;
+          state.logs = live.logs;
+          const hasFc = Object.values(live.forecasts).some(arr => arr.length > 0);
+          if (hasFc) {
+            state.forecasts = live.forecasts;
+            state.forecastModel = live.model;
+          } else {
+            const fb = computeForecasts(live.readings, 48);
+            state.forecasts = fb.forecasts;
+            state.forecastModel = fb.model;
+          }
+          renderDashboard();
+          return;
+        }
+      } catch (e) {
+        console.warn("Supabase fallback ke mode preview:", e);
+      }
+      state.mode = "demo";
+      state.allReadings = generateDemoReadings(720);
+      const fb = computeForecasts(state.allReadings, 48);
+      state.forecasts = fb.forecasts;
+      state.forecastModel = fb.model;
+      state.logs = loadLocalLogs();
+      renderDashboard();
+    }
+
+    document.querySelectorAll(".param-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.selectedParam = btn.dataset.param;
+        document.querySelectorAll(".param-btn").forEach(b => {
+          b.className = b === btn
+            ? "param-btn rounded-md bg-white px-2 py-1.5 font-medium text-teal-700 shadow-sm sm:px-2.5 sm:py-1"
+            : "param-btn rounded-md px-2 py-1.5 font-medium text-slate-600 sm:px-2.5 sm:py-1";
+        });
+        renderDashboard();
+      });
+    });
+
+    document.querySelectorAll(".range-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.range = btn.dataset.range;
+        document.querySelectorAll(".range-btn").forEach(b => {
+          b.className = b === btn
+            ? "range-btn rounded-md bg-white px-2.5 py-1.5 font-medium text-slate-900 shadow-sm sm:py-1"
+            : "range-btn rounded-md px-2.5 py-1.5 font-medium text-slate-600 sm:py-1";
+        });
+        renderDashboard();
+      });
+    });
+
+    document.getElementById("forecastToggle").addEventListener("change", e => {
+      state.showForecast = e.target.checked;
+      renderDashboard();
+    });
+    document.getElementById("refreshBtn").addEventListener("click", loadAll);
+    document.getElementById("exportBtn").addEventListener("click", exportCsv);
+    document.getElementById("logForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const note = document.getElementById("logNote").value.trim();
+      if (!note) return;
+      const cat = document.getElementById("logCategory").value;
+      const next = { id: Date.now(), category: cat, logged_at: new Date().toISOString(), note };
+      state.logs = [next, ...state.logs];
+      try { localStorage.setItem("aquasense_logs", JSON.stringify(state.logs)); } catch {}
+      document.getElementById("logNote").value = "";
+      renderLogs();
+    });
+
+    loadAll();
+    setInterval(loadAll, 60000);
+  </script>
+</body>
+</html>
