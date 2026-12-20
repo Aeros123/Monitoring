@@ -197,7 +197,7 @@ export function computeFallbackForecasts(
 
   const generatedAt = new Date().toISOString();
   const lastTs = new Date(readings[readings.length - 1].recorded_at).getTime();
-  const hasSeasonal = readings.length >= 48;
+  const hasSeasonal = readings.length >= 16;
   const modelName = hasSeasonal ? "ts-seasonal-diurnal-24h" : "ts-damped-trend";
 
   for (const param of keys) {
@@ -217,9 +217,20 @@ export function computeFallbackForecasts(
       const hour = new Date(pt.ts).getHours();
       hourBuckets[hour].push(pt.val - mean);
     }
-    const seasonalOffset = hourBuckets.map((b) =>
-      b.length > 0 ? b.reduce((s, v) => s + v, 0) / b.length : 0
+    const rawOffsets = hourBuckets.map((b) =>
+      b.length > 0 ? b.reduce((s, v) => s + v, 0) / b.length : null
     );
+    const seasonalOffset = rawOffsets.map((val, idx) => {
+      if (val !== null) return val;
+      for (let d = 1; d <= 12; d++) {
+        const prev = rawOffsets[(idx - d + 24) % 24];
+        const next = rawOffsets[(idx + d) % 24];
+        if (prev !== null && next !== null) return (prev + next) / 2;
+        if (prev !== null) return prev;
+        if (next !== null) return next;
+      }
+      return 0;
+    });
 
     const tail = recent.slice(-Math.min(n, 48));
     let slopePerHour = 0;

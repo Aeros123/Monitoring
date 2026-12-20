@@ -165,7 +165,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Node <span className="font-mono font-medium text-slate-700">{data.deviceId}</span> • Sampling tiap 1 jam
+                Node <span className="font-mono font-medium text-slate-700">{data.deviceId}</span> • Sampling tiap 3 jam
                 {latest && (
                   <>
                     {" "}
@@ -424,7 +424,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
 
           <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-teal-700" /> Data Sensor Aktual (1 jam)
+              <span className="h-0.5 w-4 bg-teal-700" /> Data Sensor Aktual (3 jam)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0.5 w-4 border-t-2 border-dashed border-indigo-600" /> Prediksi 48 Jam
@@ -639,7 +639,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-            <h2 className="text-base font-bold text-slate-900">10 Rekaman Data Terbaru (Interval 1 Jam)</h2>
+            <h2 className="text-base font-bold text-slate-900">10 Rekaman Data Terbaru (Interval 3 Jam)</h2>
             <p className="text-xs text-slate-500">
               Menyertakan nilai tegangan mentah ADS1115 untuk verifikasi kalibrasi instrumen.
             </p>

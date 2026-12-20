@@ -24,8 +24,8 @@
 // Ubah kembali ke false untuk operasi normal 1 jam sekali selama 1 bulan!
 #define CALIBRATION_MODE false
 
-// Interval pengiriman data normal: 1 jam = 3600000 ms
-#define SAMPLE_INTERVAL_MS 3600000UL
+// Interval pengiriman data normal: 3 jam = 10800000 ms
+#define SAMPLE_INTERVAL_MS 10800000UL
 
 // ============================================================================
 // KONSTANTA KALIBRASI SENSOR
